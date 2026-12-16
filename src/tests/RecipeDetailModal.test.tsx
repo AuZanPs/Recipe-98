@@ -95,13 +95,17 @@ describe('RecipeDetailModal', () => {
     opener.remove();
   });
 
-  it('renders ingredient rows and instructions', () => {
+  it('lists ingredients as a checklist and instructions as numbered steps', async () => {
+    const user = userEvent.setup();
     renderModal(vi.fn());
 
-    expect(screen.getByText('Sugar')).toBeInTheDocument();
-    expect(screen.getByText('Flour')).toBeInTheDocument();
-    expect(screen.getByText('Line 1')).toBeInTheDocument();
-    expect(screen.getByText('Line 2')).toBeInTheDocument();
+    const sugar = screen.getByRole('checkbox', { name: 'Sugar 1 tsp' });
+    expect(screen.getByRole('checkbox', { name: 'Flour 2 cups' })).not.toBeChecked();
+    await user.click(screen.getByText('Sugar'));
+    expect(sugar).toBeChecked();
+
+    const steps = document.querySelectorAll('ol.instruction-steps > li');
+    expect([...steps].map((step) => step.textContent)).toEqual(['Line 1', 'Line 2']);
   });
 
   it('loads the rest of a recipe that a link names only by id', async () => {

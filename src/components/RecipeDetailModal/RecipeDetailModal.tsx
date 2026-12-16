@@ -118,9 +118,7 @@ const RecipeDetails = ({
   saved: boolean;
   onToggleSaved: () => void;
 }) => {
-  const paragraphs = meal.instructions
-    .split(/\r?\n/)
-    .filter((line) => line.trim().length > 0);
+  const checklistId = useId();
   const videoUrl = isWebUrl(meal.youtube) ? meal.youtube : null;
   const sourceUrl = isWebUrl(meal.source) ? meal.source : null;
 
@@ -194,22 +192,25 @@ const RecipeDetails = ({
           <h3>Ingredients</h3>
           <div className="sunken-panel ingredients-list">
             {meal.ingredients.length > 0 ? (
-              <table className="ingredients-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Measure</th>
-                    <th scope="col">Ingredient</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {meal.ingredients.map((ingredient, index) => (
-                    <tr key={`${ingredient.name}-${index}`}>
-                      <td dir="auto">{ingredient.measure || '—'}</td>
-                      <td dir="auto">{ingredient.name}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              // A tick-off list, laid out like the Windows Setup component list.
+              <ul className="ingredient-checklist">
+                {meal.ingredients.map((ingredient, index) => {
+                  const id = `${checklistId}-${index}`;
+                  return (
+                    <li className="ingredient-item" key={`${ingredient.name}-${index}`}>
+                      <input type="checkbox" id={id} />
+                      <label htmlFor={id}>
+                        <span className="ingredient-name" dir="auto">{ingredient.name}</span>
+                        {/* Keeps "Sugar 1 tsp" apart in the checkbox's name; flex drops it visually. */}
+                        {' '}
+                        {ingredient.measure && (
+                          <span className="ingredient-measure" dir="auto">{ingredient.measure}</span>
+                        )}
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
             ) : (
               <p>No ingredients were provided.</p>
             )}
@@ -219,9 +220,15 @@ const RecipeDetails = ({
         <section>
           <h3>Instructions</h3>
           <div className="sunken-panel instructions-text" dir="auto">
-            {paragraphs.map((paragraph, index) => (
-              <p key={index}>{paragraph}</p>
-            ))}
+            {meal.steps.length > 0 ? (
+              <ol className="instruction-steps">
+                {meal.steps.map((step, index) => (
+                  <li key={index}>{step}</li>
+                ))}
+              </ol>
+            ) : (
+              <p>No cooking instructions were provided.</p>
+            )}
           </div>
         </section>
       </div>

@@ -791,23 +791,107 @@ button.with-icon:disabled {
   font-size: var(--recipe-text-size, 12px);
 }
 
-.ingredient-item {
-  display: flex;
-  gap: 8px;
-  padding: 3px 0;
-  border-bottom: 1px dotted #aaa;
+/* Ingredient checklist: a 98.css checkbox per row, name on the left and
+   measure on the right, like the Windows Setup component list. */
+.ingredient-checklist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.ingredient-measure {
-  min-width: 78px;
-  font-weight: 700;
-  overflow-wrap: anywhere;
+.ingredient-item {
+  --row-pad: 2px;
+  position: relative;
+}
+
+/* Taller rows where a finger does the ticking. */
+@media (pointer: coarse) {
+  .ingredient-item {
+    --row-pad: 6px;
+  }
+}
+
+/* 98.css pins its hidden checkbox with position: fixed, which stops keyboard
+   focus from scrolling a row into view inside this list. */
+.ingredient-item input[type='checkbox'] {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+/* The box sits in the label's padding, not its margin, so box, gap and text
+   are one hit target. The attribute selectors outrank 98.css's own. */
+.ingredient-item input[type='checkbox'] + label {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  margin-left: 0;
+  padding: var(--row-pad) 2px var(--row-pad) 19px;
+  font-size: var(--recipe-text-size, 12px);
+  line-height: 1.4;
+  touch-action: manipulation;
+}
+
+/* Box and tick sit on the first line, whatever the text size. */
+.ingredient-item input[type='checkbox'] + label::before {
+  left: 0;
+  top: calc(var(--row-pad) - 1px + (1.4em - 13px) / 2);
+}
+
+.ingredient-item input[type='checkbox']:checked + label::after {
+  left: 3px;
+  top: calc(var(--row-pad) + 2px + (1.4em - 13px) / 2);
+}
+
+.ingredient-item input:checked + label {
+  color: var(--win-muted);
+}
+
+.ingredient-item input:checked + label > span {
+  text-decoration: line-through;
+}
+
+/* The focus rect goes round the name, as on a 98 checkbox, not the whole row. */
+.ingredient-item input[type='checkbox']:focus + label {
+  outline: none;
+}
+
+.ingredient-item input[type='checkbox']:focus + label .ingredient-name {
+  outline: 1px dotted var(--win-text);
+  outline-offset: 1px;
 }
 
 .ingredient-name {
-  flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.ingredient-measure {
+  max-width: 45%;
+  margin-inline-start: auto;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.instruction-steps {
+  margin: 0;
+  padding-inline-start: 2.2em;
+}
+
+.instruction-steps li {
+  margin: 0 0 8px;
+  padding-inline-start: 4px;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+
+.instruction-steps li:last-child {
+  margin-bottom: 0;
+}
+
+.instruction-steps li::marker {
+  font-family: var(--font-ascii);
+  font-weight: 600;
 }
 
 .instructions-text p {
@@ -998,26 +1082,6 @@ button.with-icon:disabled {
   color: var(--win-muted);
   font-family: var(--font-copy);
   font-size: 11px;
-}
-
-.ingredients-table {
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: fixed;
-  font-size: var(--recipe-text-size, 12px);
-}
-
-.ingredients-table th,
-.ingredients-table td {
-  padding: 2px 4px;
-  text-align: left;
-  vertical-align: top;
-  overflow-wrap: anywhere;
-}
-
-.ingredients-table th:first-child,
-.ingredients-table td:first-child {
-  width: 86px;
 }
 
 .help-content hr {
@@ -1632,15 +1696,6 @@ button.with-icon:disabled {
     width: 120px;
     height: 120px;
   }
-  .ingredient-item {
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .ingredient-measure {
-    min-width: 0;
-  }
-
   .meal-thumb {
     width: 64px;
     height: 64px;

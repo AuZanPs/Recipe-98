@@ -19,6 +19,7 @@ const mealSchema = z
     strMealThumb: z.string().nullish().transform((value) => value ?? ''),
     strCategory: z.string().nullish(),
     strArea: z.string().nullish(),
+    strCountry: z.string().nullish(),
     strInstructions: z.string().nullish(),
     strTags: z.string().nullish(),
     strYoutube: z.string().nullish(),

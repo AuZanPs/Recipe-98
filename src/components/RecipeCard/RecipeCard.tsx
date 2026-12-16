@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import { mealImageUrl, handleRecipeImageError } from '../../utils/recipeImage';
 import { isPlainClick } from '../../hooks/useUrlState';
+import { mealArea } from '../../types/recipe';
 import type { MealPartial } from '../../types/recipe';
 
 interface Props {
@@ -11,7 +12,7 @@ interface Props {
 
 export const RecipeCard = memo(({ meal, href, onSelect }: Props) => {
   const category = meal.strCategory?.trim() || 'Uncategorized';
-  const area = meal.strArea?.trim() || 'Global';
+  const area = mealArea(meal) || 'Global';
 
   return (
     <article className="window meal-card">
