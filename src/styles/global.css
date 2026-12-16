@@ -1632,6 +1632,14 @@ button.with-icon:disabled {
     grid-template-columns: 1fr;
   }
 
+  /* Stacked, the panels grow and the window does the scrolling: a capped
+     panel would catch a finger swipe and not hand it on. */
+  .ingredients-list,
+  .instructions-text {
+    max-height: none;
+    overflow-y: visible;
+  }
+
   /* Top-aligned with a thin gutter, so the window gets the height. */
   .recipe-detail-dialog {
     width: calc(100vw - 16px);
