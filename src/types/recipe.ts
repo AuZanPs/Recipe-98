@@ -5,6 +5,7 @@ export interface MealPartial {
   strMealThumb: string;
   strCategory?: string | null;
   strArea?: string | null;
+  strCountry?: string | null;
   strInstructions?: string | null;
   strTags?: string | null;
   strYoutube?: string | null;
@@ -24,13 +25,34 @@ export interface ProcessedMeal {
   name: string;
   category: string;
   area: string;
-  instructions: string;
+  steps: string[];
   thumbnail: string;
   tags: string[];
   youtube: string | null;
   source: string | null;
   ingredients: Array<{ name: string; measure: string }>;
 }
+
+/** Where a dish is from. Some records leave strArea empty and fill strCountry instead. */
+export const mealArea = (meal: MealPartial): string =>
+  meal.strArea?.trim() || meal.strCountry?.trim() || '';
+
+/**
+ * Instructions arrive as free text: some numbered, some under "STEP 1"
+ * headings, some as one paragraph. Returns one entry per step, without the
+ * headings, numbering, bullets or number-only lines.
+ */
+export const splitSteps = (instructions: string): string[] =>
+  instructions
+    .split(/\r?\n/)
+    .map((line) =>
+      line
+        .trim()
+        // "1." and "1)" need a space after them, so "1.5 cups" keeps its number.
+        .replace(/^(?:step\s*\d+\s*[-–:.)]?|\d+[.)](?=\s|$)|[-•▢])\s*/i, '')
+        .trim(),
+    )
+    .filter((line) => line.length > 0 && !/^(?:step\s*)?\d+$/i.test(line));
 
 export const processMeal = (meal: MealPartial): ProcessedMeal => {
   const ingredients: Array<{ name: string; measure: string }> = [];
@@ -48,9 +70,8 @@ export const processMeal = (meal: MealPartial): ProcessedMeal => {
     id: meal.idMeal,
     name: meal.strMeal,
     category: meal.strCategory?.trim() || '',
-    area: meal.strArea?.trim() || '',
-    instructions:
-      meal.strInstructions?.trim() || 'No cooking instructions were provided.',
+    area: mealArea(meal),
+    steps: splitSteps(meal.strInstructions ?? ''),
     thumbnail: meal.strMealThumb,
     tags: meal.strTags
       ? meal.strTags.split(',').map((tag) => tag.trim()).filter(Boolean)

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { z } from 'zod';
+import { mealArea } from '../types/recipe';
 import type { MealPartial } from '../types/recipe';
 
 const STORAGE_KEY = 'recipe98:favorites:v1';
@@ -72,7 +73,7 @@ function toggle(meal: MealPartial): void {
         strMeal: meal.strMeal,
         strMealThumb: meal.strMealThumb,
         strCategory: meal.strCategory ?? undefined,
-        strArea: meal.strArea ?? undefined,
+        strArea: mealArea(meal) || undefined,
       }, ...current].slice(0, MAX_FAVORITES);
 
   cache = next;

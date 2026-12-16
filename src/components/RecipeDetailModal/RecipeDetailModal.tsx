@@ -1,11 +1,14 @@
 import { useEffect, useId, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { ApiError } from '../../api';
 import { useFavorites } from '../../hooks/useFavorites';
 import { useRecipeDetail } from '../../hooks/useRecipeDetail';
 import { processMeal } from '../../types/recipe';
 import type { MealPartial, ProcessedMeal } from '../../types/recipe';
 import { Bookmark, ExternalLink, Play, Printer } from 'pixelarticons/react';
 import { handleRecipeImageError, mealImageUrl } from '../../utils/recipeImage';
+import { EmptyState } from '../States/EmptyState';
+import { ErrorDialog } from '../States/ErrorDialog';
 import { Loading } from '../States/Loading';
 
 interface Props {
@@ -13,12 +16,8 @@ interface Props {
   onClose: () => void;
 }
 
-const FOCUSABLE =
-  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), ' +
-  'textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
 export const RecipeDetailModal = ({ meal, onClose }: Props) => {
-  const dialogRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const needsDetail = !meal.strInstructions;
   const detailQuery = useRecipeDetail(meal.idMeal, needsDetail);
@@ -27,80 +26,65 @@ export const RecipeDetailModal = ({ meal, onClose }: Props) => {
 
   const source = needsDetail ? detailQuery.data : meal;
   const processed = useMemo(() => (source ? processMeal(source) : null), [source]);
+  // A shared link opens with only the id, so the name may arrive with the detail.
+  const title = processed?.name || meal.strMeal || 'Recipe';
 
   useEffect(() => {
-    const previousFocus =
+    if (!processed) return;
+    const previousTitle = document.title;
+    document.title = `${processed.name} - Recipe Discovery 98`;
+    return () => {
+      document.title = previousTitle;
+    };
+  }, [processed]);
+
+  // A native modal, like the other dialogs: showModal() brings the focus trap,
+  // Escape and the inert background. Every way out (Escape, the close button,
+  // the backdrop) ends in the dialog's close event, which hands back to the URL.
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    const opener =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    if (dialog && !dialog.open) dialog.showModal();
     document.body.classList.add('recipe-print-open');
-    const initialFocus = dialogRef.current?.querySelector<HTMLElement>('[data-autofocus]');
-    initialFocus?.focus();
 
     return () => {
-      document.body.style.overflow = previousOverflow;
       document.body.classList.remove('recipe-print-open');
-      previousFocus?.focus();
+      // Back removes the dialog while it is still open, which skips the
+      // browser's own focus return. This runs after the removal, so the page
+      // is no longer inert and the opener can take focus.
+      opener?.focus();
     };
   }, []);
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onClose();
-        return;
-      }
-      if (event.key !== 'Tab' || !dialogRef.current) return;
-
-      const focusable = [...dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
-      if (focusable.length === 0) return;
-
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
-
+  // The client's own errors are written for people; a bare network failure is not.
   const detailError =
-    detailQuery.error instanceof Error
+    detailQuery.error instanceof ApiError
       ? detailQuery.error.message
-      : 'The full recipe could not be loaded.';
+      : 'The recipe could not be loaded. Check your connection, then try again.';
 
   return createPortal(
-    <div
-      className="recipe-detail-overlay"
+    <dialog
+      ref={dialogRef}
+      className="recipe-detail-dialog"
+      aria-labelledby={titleId}
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        // The window fills the dialog box, so a press on the dialog itself is
+        // on the backdrop. Press, not click: a text selection dragged out of
+        // the window must not close it.
+        if (event.target === event.currentTarget) event.currentTarget.close();
       }}
+      onClose={onClose}
     >
-      <div
-        ref={dialogRef}
-        className="window recipe-detail"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-      >
+      <div className="window recipe-detail">
         <div className="title-bar">
-          <div className="title-bar-text" id={titleId} title={meal.strMeal} dir="auto">
-            {meal.strMeal}
+          <div className="title-bar-text" id={titleId} title={title} dir="auto">
+            {title}
           </div>
           <div className="title-bar-controls">
-            <button
-              type="button"
-              aria-label="Close"
-              data-autofocus
-              onClick={onClose}
-            />
+            <form method="dialog">
+              <button type="submit" aria-label="Close" />
+            </form>
           </div>
         </div>
         <div className="window-body recipe-content">
@@ -108,23 +92,24 @@ export const RecipeDetailModal = ({ meal, onClose }: Props) => {
             <RecipeDetails
               meal={processed}
               saved={saved}
-              onToggleSaved={() => toggle(meal)}
+              onToggleSaved={() => toggle(source ?? meal)}
             />
           ) : detailQuery.isError ? (
-            <div className="recipe-message">
-              <p>{detailError}</p>
-              <button type="button" onClick={() => void detailQuery.refetch()}>
-                Try Again
-              </button>
-            </div>
+            <ErrorDialog message={detailError} onRetry={() => void detailQuery.refetch()} />
           ) : detailQuery.isLoading ? (
             <Loading message="Loading recipe details…" />
           ) : (
-            <p>Recipe not found.</p>
+            // A shared link can name a recipe TheMealDB no longer has.
+            <EmptyState
+              title="Recipe Not Found"
+              message="TheMealDB has no recipe at this link. It may have been removed."
+              actionLabel="OK"
+              onAction={() => dialogRef.current?.close()}
+            />
           )}
         </div>
       </div>
-    </div>,
+    </dialog>,
     document.body,
   );
 };
@@ -138,9 +123,7 @@ const RecipeDetails = ({
   saved: boolean;
   onToggleSaved: () => void;
 }) => {
-  const paragraphs = meal.instructions
-    .split(/\r?\n/)
-    .filter((line) => line.trim().length > 0);
+  const checklistId = useId();
   const videoUrl = isWebUrl(meal.youtube) ? meal.youtube : null;
   const sourceUrl = isWebUrl(meal.source) ? meal.source : null;
 
@@ -214,22 +197,25 @@ const RecipeDetails = ({
           <h3>Ingredients</h3>
           <div className="sunken-panel ingredients-list">
             {meal.ingredients.length > 0 ? (
-              <table className="ingredients-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Measure</th>
-                    <th scope="col">Ingredient</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {meal.ingredients.map((ingredient, index) => (
-                    <tr key={`${ingredient.name}-${index}`}>
-                      <td dir="auto">{ingredient.measure || '—'}</td>
-                      <td dir="auto">{ingredient.name}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              // A tick-off list, laid out like the Windows Setup component list.
+              <ul className="ingredient-checklist">
+                {meal.ingredients.map((ingredient, index) => {
+                  const id = `${checklistId}-${index}`;
+                  return (
+                    <li className="ingredient-item" key={`${ingredient.name}-${index}`}>
+                      <input type="checkbox" id={id} />
+                      <label htmlFor={id}>
+                        <span className="ingredient-name" dir="auto">{ingredient.name}</span>
+                        {/* Keeps "Sugar 1 tsp" apart in the checkbox's name; flex drops it visually. */}
+                        {' '}
+                        {ingredient.measure && (
+                          <span className="ingredient-measure" dir="auto">{ingredient.measure}</span>
+                        )}
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
             ) : (
               <p>No ingredients were provided.</p>
             )}
@@ -239,9 +225,15 @@ const RecipeDetails = ({
         <section>
           <h3>Instructions</h3>
           <div className="sunken-panel instructions-text" dir="auto">
-            {paragraphs.map((paragraph, index) => (
-              <p key={index}>{paragraph}</p>
-            ))}
+            {meal.steps.length > 0 ? (
+              <ol className="instruction-steps">
+                {meal.steps.map((step, index) => (
+                  <li key={index}>{step}</li>
+                ))}
+              </ol>
+            ) : (
+              <p>No cooking instructions were provided.</p>
+            )}
           </div>
         </section>
       </div>

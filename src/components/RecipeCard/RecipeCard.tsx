@@ -1,23 +1,31 @@
 import { memo } from 'react';
 import { mealImageUrl, handleRecipeImageError } from '../../utils/recipeImage';
+import { isPlainClick } from '../../hooks/useUrlState';
+import { mealArea } from '../../types/recipe';
 import type { MealPartial } from '../../types/recipe';
 
 interface Props {
   meal: MealPartial;
+  href: string;
   onSelect: (meal: MealPartial) => void;
 }
 
-export const RecipeCard = memo(({ meal, onSelect }: Props) => {
+export const RecipeCard = memo(({ meal, href, onSelect }: Props) => {
   const category = meal.strCategory?.trim() || 'Uncategorized';
-  const area = meal.strArea?.trim() || 'Global';
+  const area = mealArea(meal) || 'Global';
 
   return (
     <article className="window meal-card">
-      <button
-        type="button"
+      {/* A real link: it can be copied or opened in a new tab. */}
+      <a
         className="meal-card-hitarea"
+        href={href}
         aria-label={`View ${meal.strMeal} recipe`}
-        onClick={() => onSelect(meal)}
+        onClick={(event) => {
+          if (!isPlainClick(event)) return;
+          event.preventDefault();
+          onSelect(meal);
+        }}
       />
       <div className="title-bar">
         <div className="title-bar-text" title={meal.strMeal} dir="auto">
