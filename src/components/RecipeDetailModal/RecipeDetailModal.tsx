@@ -13,12 +13,8 @@ interface Props {
   onClose: () => void;
 }
 
-const FOCUSABLE =
-  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), ' +
-  'textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
 export const RecipeDetailModal = ({ meal, onClose }: Props) => {
-  const dialogRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const needsDetail = !meal.strInstructions;
   const detailQuery = useRecipeDetail(meal.idMeal, needsDetail);
@@ -39,48 +35,24 @@ export const RecipeDetailModal = ({ meal, onClose }: Props) => {
     };
   }, [processed]);
 
+  // A native modal, like the other dialogs: showModal() brings the focus trap,
+  // Escape and the inert background. Every way out (Escape, the close button,
+  // the backdrop) ends in the dialog's close event, which hands back to the URL.
   useEffect(() => {
-    const previousFocus =
+    const dialog = dialogRef.current;
+    const opener =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    if (dialog && !dialog.open) dialog.showModal();
     document.body.classList.add('recipe-print-open');
-    const initialFocus = dialogRef.current?.querySelector<HTMLElement>('[data-autofocus]');
-    initialFocus?.focus();
 
     return () => {
-      document.body.style.overflow = previousOverflow;
       document.body.classList.remove('recipe-print-open');
-      previousFocus?.focus();
+      // Back removes the dialog while it is still open, which skips the
+      // browser's own focus return. This runs after the removal, so the page
+      // is no longer inert and the opener can take focus.
+      opener?.focus();
     };
   }, []);
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onClose();
-        return;
-      }
-      if (event.key !== 'Tab' || !dialogRef.current) return;
-
-      const focusable = [...dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
-      if (focusable.length === 0) return;
-
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
 
   const detailError =
     detailQuery.error instanceof Error
@@ -88,30 +60,27 @@ export const RecipeDetailModal = ({ meal, onClose }: Props) => {
       : 'The full recipe could not be loaded.';
 
   return createPortal(
-    <div
-      className="recipe-detail-overlay"
+    <dialog
+      ref={dialogRef}
+      className="recipe-detail-dialog"
+      aria-labelledby={titleId}
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        // The window fills the dialog box, so a press on the dialog itself is
+        // on the backdrop. Press, not click: a text selection dragged out of
+        // the window must not close it.
+        if (event.target === event.currentTarget) event.currentTarget.close();
       }}
+      onClose={onClose}
     >
-      <div
-        ref={dialogRef}
-        className="window recipe-detail"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-      >
+      <div className="window recipe-detail">
         <div className="title-bar">
           <div className="title-bar-text" id={titleId} title={title} dir="auto">
             {title}
           </div>
           <div className="title-bar-controls">
-            <button
-              type="button"
-              aria-label="Close"
-              data-autofocus
-              onClick={onClose}
-            />
+            <form method="dialog">
+              <button type="submit" aria-label="Close" />
+            </form>
           </div>
         </div>
         <div className="window-body recipe-content">
@@ -135,7 +104,7 @@ export const RecipeDetailModal = ({ meal, onClose }: Props) => {
           )}
         </div>
       </div>
-    </div>,
+    </dialog>,
     document.body,
   );
 };
