@@ -1,11 +1,14 @@
 import { useEffect, useId, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { ApiError } from '../../api';
 import { useFavorites } from '../../hooks/useFavorites';
 import { useRecipeDetail } from '../../hooks/useRecipeDetail';
 import { processMeal } from '../../types/recipe';
 import type { MealPartial, ProcessedMeal } from '../../types/recipe';
 import { Bookmark, ExternalLink, Play, Printer } from 'pixelarticons/react';
 import { handleRecipeImageError, mealImageUrl } from '../../utils/recipeImage';
+import { EmptyState } from '../States/EmptyState';
+import { ErrorDialog } from '../States/ErrorDialog';
 import { Loading } from '../States/Loading';
 
 interface Props {
@@ -54,10 +57,11 @@ export const RecipeDetailModal = ({ meal, onClose }: Props) => {
     };
   }, []);
 
+  // The client's own errors are written for people; a bare network failure is not.
   const detailError =
-    detailQuery.error instanceof Error
+    detailQuery.error instanceof ApiError
       ? detailQuery.error.message
-      : 'The full recipe could not be loaded.';
+      : 'The recipe could not be loaded. Check your connection, then try again.';
 
   return createPortal(
     <dialog
@@ -91,16 +95,17 @@ export const RecipeDetailModal = ({ meal, onClose }: Props) => {
               onToggleSaved={() => toggle(source ?? meal)}
             />
           ) : detailQuery.isError ? (
-            <div className="recipe-message">
-              <p>{detailError}</p>
-              <button type="button" onClick={() => void detailQuery.refetch()}>
-                Try Again
-              </button>
-            </div>
+            <ErrorDialog message={detailError} onRetry={() => void detailQuery.refetch()} />
           ) : detailQuery.isLoading ? (
             <Loading message="Loading recipe details…" />
           ) : (
-            <p>Recipe not found.</p>
+            // A shared link can name a recipe TheMealDB no longer has.
+            <EmptyState
+              title="Recipe Not Found"
+              message="TheMealDB has no recipe at this link. It may have been removed."
+              actionLabel="OK"
+              onAction={() => dialogRef.current?.close()}
+            />
           )}
         </div>
       </div>

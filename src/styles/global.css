@@ -904,13 +904,6 @@ button.with-icon:disabled {
   margin-bottom: 0;
 }
 
-.recipe-message {
-  padding: 8px;
-  overflow-wrap: anywhere;
-  font-family: var(--font-copy);
-  font-size: 12px;
-}
-
 .print-recipe-title,
 .print-footer {
   display: none;

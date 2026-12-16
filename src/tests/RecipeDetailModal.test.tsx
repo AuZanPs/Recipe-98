@@ -120,6 +120,29 @@ describe('RecipeDetailModal', () => {
     expect(document.title).toBe('Test Meal - Recipe Discovery 98');
   });
 
+  it('offers a retry when the recipe cannot be loaded', async () => {
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>(() => Promise.reject(new TypeError('Failed to fetch'))));
+
+    renderModal(vi.fn(), { idMeal: '1', strMeal: '', strMealThumb: '' });
+
+    // useRecipeDetail retries once, about a second later, before it gives up.
+    expect(await screen.findByRole('alert', {}, { timeout: 4000 })).toHaveTextContent('Check your connection');
+    expect(screen.getByRole('button', { name: 'Try Again' })).toBeInTheDocument();
+  });
+
+  it('closes from the not-found window when a link names a missing recipe', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>(() =>
+      Promise.resolve(new Response(JSON.stringify({ meals: null }))),
+    ));
+
+    renderModal(onClose, { idMeal: '1', strMeal: '', strMealThumb: '' });
+    await user.click(await screen.findByRole('button', { name: 'OK' }));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('persists a saved recipe', async () => {
     const user = userEvent.setup();
     renderModal(vi.fn());
