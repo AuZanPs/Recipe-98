@@ -47,6 +47,68 @@ test('the recipe window traps focus and closes on Escape', async ({ page }) => {
   await expect(dialog).toBeHidden();
 });
 
+test('opening a recipe updates the URL and Back closes it', async ({ page }) => {
+  await page.goto('/app/');
+  const card = page.locator('.meal-card-hitarea').first();
+  await card.click();
+
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(page).toHaveURL(/\/app\/\?meal=\d+$/);
+
+  await page.goBack();
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(/\/app\/$/);
+  await expect(card).toBeFocused();
+});
+
+test('a recipe link opens the recipe and Close drops it from the URL', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('/app/?meal=52772');
+
+  const dialog = page.getByRole('dialog', { name: 'Teriyaki Chicken Casserole' });
+  await expect(dialog).toBeVisible({ timeout: 20_000 });
+  await expect(page).toHaveTitle('Teriyaki Chicken Casserole - Recipe Discovery 98');
+
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(/\/app\/$/);
+  await expect(page).toHaveTitle('Recipe Finder - Recipe Discovery 98');
+  // Known and older than this test: the CSP blocks React's inline script that
+  // completes the finder's Suspense boundary, so React reports #419 and renders
+  // it on the client. Anything else (a hydration mismatch, say) still fails.
+  expect(
+    errors.filter((error) => !/Content Security Policy|#419/.test(error)),
+  ).toEqual([]);
+});
+
+test('search and category links restore their view', async ({ page }) => {
+  await page.goto('/app/?q=chicken');
+  await expect(page.getByRole('searchbox')).toHaveValue('chicken');
+  await expect(page.getByRole('heading', { name: 'Search Results' })).toBeVisible({
+    timeout: 20_000,
+  });
+
+  await page.goto('/app/?c=Seafood');
+  await expect(page.getByRole('heading', { name: 'Seafood Recipes' })).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(page.getByRole('combobox')).toHaveValue('Seafood');
+});
+
+test('typing a search writes it to the URL without adding history', async ({ page }) => {
+  await page.goto('/app/');
+  await expect(page.getByRole('region', { name: 'Recipe Discovery 98' })).toBeVisible({
+    timeout: 15_000,
+  });
+  const before = await page.evaluate(() => history.length);
+
+  await page.getByRole('searchbox').fill('beef');
+
+  await expect(page).toHaveURL(/\/app\/\?q=beef$/);
+  expect(await page.evaluate(() => history.length)).toBe(before);
+});
+
 test('welcome desktop prerenders and hydrates cleanly', async ({ page }) => {
   const errors = collectErrors(page);
 

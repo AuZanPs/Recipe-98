@@ -27,6 +27,17 @@ export const RecipeDetailModal = ({ meal, onClose }: Props) => {
 
   const source = needsDetail ? detailQuery.data : meal;
   const processed = useMemo(() => (source ? processMeal(source) : null), [source]);
+  // A shared link opens with only the id, so the name may arrive with the detail.
+  const title = processed?.name || meal.strMeal || 'Recipe';
+
+  useEffect(() => {
+    if (!processed) return;
+    const previousTitle = document.title;
+    document.title = `${processed.name} - Recipe Discovery 98`;
+    return () => {
+      document.title = previousTitle;
+    };
+  }, [processed]);
 
   useEffect(() => {
     const previousFocus =
@@ -91,8 +102,8 @@ export const RecipeDetailModal = ({ meal, onClose }: Props) => {
         aria-labelledby={titleId}
       >
         <div className="title-bar">
-          <div className="title-bar-text" id={titleId} title={meal.strMeal} dir="auto">
-            {meal.strMeal}
+          <div className="title-bar-text" id={titleId} title={title} dir="auto">
+            {title}
           </div>
           <div className="title-bar-controls">
             <button
@@ -108,7 +119,7 @@ export const RecipeDetailModal = ({ meal, onClose }: Props) => {
             <RecipeDetails
               meal={processed}
               saved={saved}
-              onToggleSaved={() => toggle(meal)}
+              onToggleSaved={() => toggle(source ?? meal)}
             />
           ) : detailQuery.isError ? (
             <div className="recipe-message">

@@ -648,6 +648,13 @@ button.with-icon:disabled {
   cursor: pointer;
 }
 
+/* The hit areas are links; give them the 98 button focus rect, not 98.css's blue link outline. */
+.meal-card-hitarea:focus,
+.category-card-hitarea:focus {
+  outline: 1px dotted var(--win-text);
+  outline-offset: -4px;
+}
+
 .meal-card-hitarea:focus-visible,
 .category-card-hitarea:focus-visible {
   outline: 2px dotted var(--win-text);

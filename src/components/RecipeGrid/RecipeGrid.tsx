@@ -4,13 +4,19 @@ import { RecipeCard } from '../RecipeCard/RecipeCard';
 
 interface Props {
   meals: MealPartial[];
+  getHref: (id: string) => string;
   onSelect: (meal: MealPartial) => void;
 }
 
-export const RecipeGrid = memo(({ meals, onSelect }: Props) => (
+export const RecipeGrid = memo(({ meals, getHref, onSelect }: Props) => (
   <div className="meals-grid">
     {meals.map((meal) => (
-      <RecipeCard key={meal.idMeal} meal={meal} onSelect={onSelect} />
+      <RecipeCard
+        key={meal.idMeal}
+        meal={meal}
+        href={getHref(meal.idMeal)}
+        onSelect={onSelect}
+      />
     ))}
   </div>
 ));

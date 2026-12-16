@@ -1,12 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { MouseEvent } from 'react';
 import type { MealPartial } from '../../types/recipe';
 import {
+  hrefFor,
+  isModalEntry,
+  isPlainClick,
+  navigate,
   useByCategory,
   useCategories,
   useDebouncedValue,
   useFavorites,
   useRandomRecipes,
   useRecipes,
+  useUrlState,
 } from '../../hooks';
 import { AsciiStatus } from '../AsciiStatus/AsciiStatus';
 import { Bookmark, Grid3x2, Home as HomeIcon, Shuffle } from 'pixelarticons/react';
@@ -20,17 +26,31 @@ import { EmptyState } from '../States/EmptyState';
 import { handleRecipeImageError } from '../../utils/recipeImage';
 
 type View = 'home' | 'search' | 'category' | 'random' | 'browse' | 'favorites';
+// Search and category live in the URL; these views are local to the window.
+type LocalView = Exclude<View, 'search' | 'category'>;
+
+/** The term a box value searches for: two characters or nothing. */
+const searchableTerm = (value: string) => {
+  const term = value.trim();
+  return term.length >= 2 ? term : '';
+};
 
 export const Home = () => {
-  const [view, setView] = useState<View>('home');
+  const url = useUrlState();
+  const [localView, setLocalView] = useState<LocalView>('home');
   const [searchInput, setSearchInput] = useState('');
-  const [submittedSearch, setSubmittedSearch] = useState<string | null>(null);
-  const [category, setCategory] = useState<string>();
-  const [selectedMeal, setSelectedMeal] = useState<MealPartial | null>(null);
+  // A fresh object per keystroke, so the debounce settles even when the text
+  // returns to an earlier value; null means nothing typed since the last reset.
+  const [typed, setTyped] = useState<{ term: string } | null>(null);
+  const [pickedMeal, setPickedMeal] = useState<MealPartial | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
 
-  const debouncedSearch = useDebouncedValue(searchInput.trim(), 300);
-  const searchTerm = submittedSearch ?? debouncedSearch;
+  const settled = useDebouncedValue(typed, 300);
+  const typedTerm = searchableTerm(searchInput);
+  const searchTerm = url.q;
+  const category = url.c || undefined;
+  const searchPending = typedTerm !== searchTerm;
+  const view: View = typedTerm ? 'search' : category ? 'category' : localView;
 
   const searchQuery = useRecipes(searchTerm);
   const categoriesQuery = useCategories();
@@ -43,73 +63,66 @@ export const Home = () => {
     if (contentRef.current) contentRef.current.scrollTop = 0;
   }, [view, category, searchTerm]);
 
+  // Typing leads and the URL follows once the term settles.
+  useEffect(() => {
+    if (!settled) return;
+    navigate(settled.term ? { q: settled.term, c: '' } : { q: '' }, { replace: true });
+  }, [settled]);
+
+  // A shared link or Back/Forward moves the term from outside; the box follows.
+  useEffect(() => {
+    setSearchInput((current) => (searchableTerm(current) === url.q ? current : url.q));
+  }, [url.q]);
+
   const resetNavigation = useCallback(() => {
     setSearchInput('');
-    setSubmittedSearch(null);
-    setCategory(undefined);
-    setSelectedMeal(null);
+    setTyped(null);
   }, []);
 
   const handleSearchChange = useCallback((value: string) => {
     setSearchInput(value);
-    setSubmittedSearch(null);
-    if (value.trim().length >= 2) {
-      setView('search');
-      setCategory(undefined);
-    } else {
-      setView((current) => (current === 'search' ? 'home' : current));
-    }
+    setTyped({ term: searchableTerm(value) });
+    // Clearing the box from a search returns to the featured recipes.
+    if (searchableTerm(value)) setLocalView('home');
   }, []);
 
   const handleSearchSubmit = useCallback((value: string) => {
-    const term = value.trim();
-    if (term.length < 2) return;
-    setSubmittedSearch(term);
-    setView('search');
-    setCategory(undefined);
+    const term = searchableTerm(value);
+    if (!term) return;
+    setTyped(null);
+    navigate({ q: term, c: '' }, { replace: true });
   }, []);
 
+  const showView = useCallback((next: LocalView) => {
+    resetNavigation();
+    setLocalView(next);
+    navigate({ q: '', c: '' }, { replace: true });
+  }, [resetNavigation]);
+
+  // A category is a place worth going Back to, so it gets its own entry.
   const showCategory = useCallback((nextCategory: string) => {
     resetNavigation();
-    setCategory(nextCategory);
-    setView('category');
+    navigate({ q: '', c: nextCategory });
   }, [resetNavigation]);
 
   const showCategoryFromSelect = useCallback((nextCategory?: string) => {
-    resetNavigation();
-    if (nextCategory) {
-      setCategory(nextCategory);
-      setView('category');
-    } else {
-      setView('home');
-    }
-  }, [resetNavigation]);
+    if (nextCategory) showCategory(nextCategory);
+    else showView('home');
+  }, [showCategory, showView]);
 
-  const showHome = useCallback(() => {
-    resetNavigation();
-    setView('home');
-  }, [resetNavigation]);
-
-  const showBrowse = useCallback(() => {
-    resetNavigation();
-    setView('browse');
-  }, [resetNavigation]);
-
-  const showFavorites = useCallback(() => {
-    resetNavigation();
-    setView('favorites');
-  }, [resetNavigation]);
+  const showHome = useCallback(() => showView('home'), [showView]);
+  const showBrowse = useCallback(() => showView('browse'), [showView]);
+  const showFavorites = useCallback(() => showView('favorites'), [showView]);
 
   const showRandom = useCallback(() => {
-    resetNavigation();
-    setView('random');
+    showView('random');
     void refetchRandom();
-  }, [resetNavigation, refetchRandom]);
+  }, [showView, refetchRandom]);
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
-      if (selectedMeal || document.querySelector('dialog[open]')) return;
+      if (url.meal || document.querySelector('dialog[open]')) return;
 
       const target = event.target;
       if (target instanceof HTMLElement &&
@@ -134,14 +147,36 @@ export const Home = () => {
 
     window.addEventListener('keydown', handleShortcut);
     return () => window.removeEventListener('keydown', handleShortcut);
-  }, [selectedMeal, showFavorites, showHome, showRandom]);
+  }, [url.meal, showFavorites, showHome, showRandom]);
 
-  const openMeal = useCallback((meal: MealPartial) => setSelectedMeal(meal), []);
-  const closeMeal = useCallback(() => setSelectedMeal(null), []);
+  // Opening a recipe pushes an entry, so Back closes it.
+  const openMeal = useCallback((meal: MealPartial) => {
+    setPickedMeal(meal);
+    navigate({ meal: meal.idMeal }, { modal: true });
+  }, []);
+
+  // Opened here: step back, so Close and Back leave the same history.
+  // Opened from a link: there is nothing of ours to step back to.
+  const closeMeal = useCallback(() => {
+    if (isModalEntry()) window.history.back();
+    else navigate({ meal: '' }, { replace: true });
+  }, []);
+
+  const mealHref = useCallback(
+    (id: string) => hrefFor({ q: url.q, c: url.c, meal: id }),
+    [url.q, url.c],
+  );
+
+  // A shared link carries only the id; the window fetches the rest.
+  const selectedMeal: MealPartial | null = url.meal
+    ? pickedMeal?.idMeal === url.meal
+      ? pickedMeal
+      : { idMeal: url.meal, strMeal: '', strMealThumb: '' }
+    : null;
 
   const statusMessage = (() => {
     if (view === 'search') {
-      if (searchInput.trim() !== searchTerm || searchQuery.isLoading) {
+      if (searchPending || searchQuery.isLoading) {
         return 'Searching recipes.';
       }
       if (searchQuery.isError) return 'Search failed.';
@@ -185,7 +220,7 @@ export const Home = () => {
   const statusState = (() => {
     if (view === 'search') {
       if (searchQuery.isError) return 'error';
-      if (searchInput.trim() !== searchTerm || searchQuery.isLoading) return 'loading';
+      if (searchPending || searchQuery.isLoading) return 'loading';
       return searchQuery.data?.length ? 'success' : 'idle';
     }
     if (view === 'category') {
@@ -205,7 +240,7 @@ export const Home = () => {
   })();
 
   const renderSearch = () => {
-    if (searchInput.trim() !== searchTerm || searchQuery.isLoading) {
+    if (searchPending || searchQuery.isLoading) {
       return <Loading message={`Searching for "${searchInput.trim()}"…`} />;
     }
     if (searchQuery.isError) {
@@ -232,7 +267,7 @@ export const Home = () => {
             {searchQuery.data.length} {searchQuery.data.length === 1 ? 'recipe matches' : 'recipes match'} "{searchTerm}".
           </p>
         </header>
-        <RecipeGrid meals={searchQuery.data} onSelect={openMeal} />
+        <RecipeGrid meals={searchQuery.data} getHref={mealHref} onSelect={openMeal} />
       </section>
     );
   };
@@ -265,7 +300,7 @@ export const Home = () => {
             {categoryQuery.data.length} {categoryQuery.data.length === 1 ? 'dish' : 'dishes'} in this category.
           </p>
         </header>
-        <RecipeGrid meals={categoryQuery.data} onSelect={openMeal} />
+        <RecipeGrid meals={categoryQuery.data} getHref={mealHref} onSelect={openMeal} />
       </section>
     );
   };
@@ -290,11 +325,15 @@ export const Home = () => {
         <div className="categories-grid">
           {categoriesQuery.data?.map((categoryItem) => (
             <article className="window category-card" key={categoryItem.idCategory}>
-              <button
-                type="button"
+              <a
                 className="category-card-hitarea"
+                href={hrefFor({ q: '', c: categoryItem.strCategory, meal: '' })}
                 aria-label={`Browse ${categoryItem.strCategory} recipes`}
-                onClick={() => showCategory(categoryItem.strCategory)}
+                onClick={(event: MouseEvent) => {
+                  if (!isPlainClick(event)) return;
+                  event.preventDefault();
+                  showCategory(categoryItem.strCategory);
+                }}
               />
               <div className="title-bar">
                 <div
@@ -341,7 +380,7 @@ export const Home = () => {
             {favorites.length} saved {favorites.length === 1 ? 'recipe' : 'recipes'} in this browser.
           </p>
         </header>
-        <RecipeGrid meals={favorites} onSelect={openMeal} />
+        <RecipeGrid meals={favorites} getHref={mealHref} onSelect={openMeal} />
       </section>
     );
   };
@@ -368,7 +407,7 @@ export const Home = () => {
           <h2>{heading}</h2>
           <p>{subtitle}</p>
         </header>
-        <RecipeGrid meals={randomQuery.data} onSelect={openMeal} />
+        <RecipeGrid meals={randomQuery.data} getHref={mealHref} onSelect={openMeal} />
       </section>
     );
   };
@@ -453,7 +492,7 @@ export const Home = () => {
         className="content-area"
         ref={contentRef}
         aria-busy={view === 'search'
-          ? searchInput.trim() !== searchTerm || searchQuery.isLoading
+          ? searchPending || searchQuery.isLoading
           : view === 'category'
             ? categoryQuery.isLoading
             : view === 'browse'
@@ -474,7 +513,7 @@ export const Home = () => {
       </div>
 
       {selectedMeal && (
-        <RecipeDetailModal meal={selectedMeal} onClose={closeMeal} />
+        <RecipeDetailModal key={selectedMeal.idMeal} meal={selectedMeal} onClose={closeMeal} />
       )}
     </div>
   );
